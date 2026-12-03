@@ -261,3 +261,13 @@ tr.sel td { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .app.presenting table.num { font-size: 0.95rem; }
 .app.presenting .m-label { font-size: 1.4rem; }
 .app.presenting .stage-badge { font-size: 1rem; }
+
+/* ---------- elegir el objeto tocando la foto ---------- */
+.stage-img-box { position: relative; }
+.stage-img.pickable canvas { cursor: crosshair; }
+.stage-img.pickable canvas:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+.seed-dot {
+  position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: var(--warn); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none;
+}
+.pick-hint { margin: 0 0 0.5rem; font-size: 0.88rem; color: var(--muted); }

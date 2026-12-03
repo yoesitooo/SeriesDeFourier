@@ -68,10 +68,11 @@ function plot({ w, h, series, xr, yr, xticks = [], yticks = [], log = false, pad
 }
 
 /** Curva cerrada (x, y) en [-1, 1], eje y hacia arriba. */
-function shape({ size = 260, curves, marks = [], box = true, lim = 1.12 }) {
+function shape({ size = 260, curves, marks = [], box = true, lim = 1.12, crop = null }) {
   const X = (x) => (size / 2) * (1 + x / lim)
   const Y = (y) => (size / 2) * (1 - y / lim)
-  let s = `<svg viewBox="0 0 ${size} ${size}" class="shape" role="img">`
+  const vb = crop ? `0 ${Y(crop[1]).toFixed(1)} ${size} ${(Y(crop[0]) - Y(crop[1])).toFixed(1)}` : `0 0 ${size} ${size}`
+  let s = `<svg viewBox="${vb}" class="shape" role="img">`
   if (box) {
     s += `<rect x="${X(-1)}" y="${Y(1)}" width="${X(1) - X(-1)}" height="${Y(-1) - Y(1)}" class="grid" fill="none"/>`
     s += `<line x1="${X(-1)}" x2="${X(1)}" y1="${Y(0)}" y2="${Y(0)}" class="grid"/><line y1="${Y(-1)}" y2="${Y(1)}" x1="${X(0)}" x2="${X(0)}" class="grid"/>`
@@ -80,7 +81,7 @@ function shape({ size = 260, curves, marks = [], box = true, lim = 1.12 }) {
     const step = Math.max(1, Math.floor(c.x.length / 360))
     let p = ''
     for (let i = 0; i < c.x.length; i += step) p += `${p ? 'L' : 'M'}${X(c.x[i]).toFixed(1)},${Y(c.y[i]).toFixed(1)}`
-    s += `<path d="${p}Z" fill="none" stroke="${c.color}" stroke-width="${c.width ?? 2.5}" stroke-linejoin="round"/>`
+    s += `<path d="${p}${c.open ? '' : 'Z'}" fill="none" stroke="${c.color}" stroke-width="${c.width ?? 2.5}" stroke-linejoin="round" stroke-linecap="round"/>`
   }
   for (const m of marks) {
     s += `<circle cx="${X(m.x)}" cy="${Y(m.y)}" r="${m.r ?? 5}" fill="${m.color}"/>`
@@ -150,6 +151,42 @@ const gibbsPlot = plot({
   marks: [{ x: d.wave.x[gibbsIdx], y: d.wave.max, color: C.warn, label: `${num(d.wave.max, 3)} (≈ 9 % del salto)`, dx: -10, dy: -10, anchor: 'end' }],
 })
 
+// ---------- ¿de qué depende? ----------
+const D = d.dep
+const depFig = shape({
+  size: 250,
+  curves: [{ x: H.x, y: H.y, color: C.orig, width: 7 }, { x: D.original.s10.x, y: D.original.s10.y, color: C.accent, width: 2.6 }],
+  marks: [
+    { x: D.original.start.x, y: D.original.start.y, color: C.warn, r: 6, label: 'inicio A', dx: 10, dy: 5 },
+    { x: D.shifted.start.x, y: D.shifted.start.y, color: C.p3, r: 6, label: 'inicio B', dx: 10, dy: 5 },
+  ],
+  box: false,
+})
+const depRow = (n) => {
+  const o = D.original.rows[n - 1], s = D.shifted.rows[n - 1], r = D.reversed.rows[n - 1]
+  const z = (v) => (Math.abs(v) < 1e-9 ? '≈ 0' : num(v))
+  return `<tr><td>${n}</td><td>${z(o.a)}</td><td>${z(o.b)}</td><td class="sep-l">${z(s.a)}</td><td>${z(s.b)}</td><td class="sep-l">${z(r.a)}</td><td>${z(r.b)}</td><td class="sep-l"><b>${num(o.A)}</b></td></tr>`
+}
+const depTable = `<table class="num small"><thead>
+<tr><th></th><th colspan="2">inicio A</th><th colspan="2" class="sep-l">inicio B (τ = π/2)</th><th colspan="2" class="sep-l">A, al revés</th><th class="sep-l">${'A<sub>n</sub>'}</th></tr>
+<tr><th>n</th><th>a<sub>n</sub></th><th>b<sub>n</sub></th><th class="sep-l">a<sub>n</sub></th><th>b<sub>n</sub></th><th class="sep-l">a<sub>n</sub></th><th>b<sub>n</sub></th><th class="sep-l">los tres</th></tr></thead>
+<tbody>${[1, 2, 3].map(depRow).join('')}</tbody></table>`
+
+// ---------- ¿tiene que ser cerrada? ----------
+const LN = d.line
+const lineFig = (v, openOriginal) =>
+  shape({
+    size: 260,
+    lim: 1.12,
+    crop: [-0.78, 0.78],
+    curves: [
+      { x: v.x, y: v.y, color: C.orig, width: 7, open: openOriginal },
+      { x: v.s10.x, y: v.s10.y, color: C.accent, width: 2.4 },
+    ],
+    box: false,
+  })
+const aList = (v) => v.A.filter((a) => [10, 20, 40].includes(a.n)).map((a) => `${K(`A_{${a.n}}`)} = ${num(a.A, 4)}`).join(' · ')
+
 // ---------- tabla del ejemplo b_1 ----------
 const row = (r) =>
   `<tr><td>${r.k}</td><td>${num(r.t)}</td><td>${num(r.g)}</td><td>${num(r.basis)}</td><td>${num(r.product)}</td><td>${num(r.cumulative, 4)}</td></tr>`
@@ -192,7 +229,7 @@ const slides = [
     notes: `Buenos días. Somos <b data-person="1"></b>, <b data-person="2"></b> y <b data-person="3"></b>. Hicimos <b>Fourier Lab</b>: una app web donde uno dibuja o fotografía una figura y el computador calcula su serie de Fourier mostrando cada operación. Yo explico cómo convertimos la figura en funciones; <b data-person="2"></b>, cómo se calcula un coeficiente; y <b data-person="3"></b>, las sumas parciales con la demo.`,
   },
   {
-    p: 1, time: 20, title: 'Qué hace',
+    p: 1, time: 15, title: 'Qué hace',
     body: `<h2>Qué hace la app</h2>
     <ol class="flow">
       <li><b>Figura</b><span>dibujo con mouse o dedo, foto (cámara frontal o trasera) o figura guardada</span></li>
@@ -204,26 +241,56 @@ const slides = [
     notes: `El proceso tiene cuatro pasos: la figura, convertirla en funciones, calcular los coeficientes y armar las sumas parciales. Una decisión importante: no usamos la FFT, que es una caja negra. Calculamos cada coeficiente con una suma directa, así cada producto se puede mostrar en pantalla. Funciona en el portátil y en el celular, con ambas cámaras.`,
   },
   {
-    p: 1, time: 35, title: 'De la figura a x(t), y(t)',
-    body: `<h2>De la figura a dos funciones de altura</h2>
+    p: 1, time: 30, title: 'De la figura a x(t), y(t)',
+    body: `<h2>De la figura a dos funciones: ${K('x(t)')} y ${K('y(t)')}</h2>
     <div class="cols">
-      <div class="col-fig">${heartPoints}<p class="cap">${M} puntos a la misma distancia; el punto naranja es ${K('t = -\\pi')}</p></div>
+      <div class="col-fig">${heartPoints}<p class="cap">${M} puntos a la misma distancia. ${K('t_0')}: donde empezó el trazo; el orden de los puntos es el sentido en que se dibujó.</p></div>
       <div>
-        <ol class="steps">
-          <li><b>Longitud de arco.</b> Se cierra el trazo: ${K(`S = \\sum \\lVert P_{i+1}-P_i\\rVert = ${tex(H.perimeter, 2)}`)} px</li>
-          <li><b>Remuestreo.</b> ${K(`s_k = S\\,\\tfrac{k+0.5}{M}`)}, &nbsp;${K(`\\Delta s = \\tfrac{S}{M} = ${tex(H.ds, 4)}`)} px</li>
-          <li><b>Normalización</b> a ${K('[-1,1]')}: ${K('x_k = \\tfrac{p_x - c_x}{e}')}, ${K('y_k = -\\tfrac{p_y - c_y}{e}')}</li>
-          <li><b>Parámetro.</b> ${K(`t_k = -\\pi + 2\\pi\\,\\tfrac{k+0.5}{${M}}`)} &nbsp;→&nbsp; ${K(`t_0 = ${tex(H.t[0])}`)}</li>
+        <ol class="steps dense">
+          <li><b>Punto inicial</b> (${K('t = -\\pi')}): en un dibujo, el primer punto que tocó el dedo o el mouse; en una foto, el primer píxel del objeto leyendo la imagen de arriba abajo y de izquierda a derecha; en una figura guardada, su primer punto. <b>Sentido:</b> el del trazo (en la foto, horario).</li>
+          <li><b>Cerrar y medir:</b> se une el último punto con el primero. ${K(`S = \\sum \\lVert P_{i+1}-P_i\\rVert = ${tex(H.perimeter, 2)}`)} px</li>
+          <li><b>Remuestrear por longitud de arco:</b> ${K(`s_k = S\\,\\tfrac{k+0.5}{M}`)}, ${K(`\\Delta s = ${tex(H.ds, 4)}`)} px. Así ${K('t')} avanza igual que la distancia recorrida: <b>no importa la velocidad con que se dibujó</b> ni cuántos puntos capturó la pantalla.</li>
+          <li><b>Normalizar:</b> ${K('x_k = \\tfrac{p_x - c_x}{e}')}, ${K('y_k = -\\tfrac{p_y - c_y}{e}')}; ${K('c')} = centro del rectángulo envolvente, ${K(`e = ${tex(H.scale, 2)}`)} px (mitad del lado mayor). El signo − porque en pantalla ${K('y')} crece hacia abajo.</li>
+          <li><b>Parámetro:</b> ${K(`t_k = -\\pi + 2\\pi\\,\\tfrac{k+0.5}{${M}}`)}; el ${K('+0.5')} pone cada ${K('t_k')} en el <b>centro</b> de su tramo (regla del punto medio). ${K(`t_0 = ${tex(H.t[0])}`)}</li>
         </ol>
-        ${xyPlot}
-        <p class="legend"><span class="sw p1"></span>${K('x(t)')} &nbsp; <span class="sw p2"></span>${K('y(t)')} &nbsp; — dos funciones periódicas de periodo ${K('2\\pi')}</p>
+        ${plot({
+          w: 560, h: 170, xr: [-Math.PI, Math.PI], yr: [-1.15, 1.15], xticks: PI_TICKS, pad: [44, 14, 8, 26],
+          yticks: [{ v: -1, label: '−1' }, { v: 0, label: '0' }, { v: 1, label: '1' }],
+          series: [{ xs: H.t, ys: H.x, color: C.p1, width: 3 }, { xs: H.t, ys: H.y, color: C.p2, width: 3 }],
+        })}
+        <p class="legend"><span class="sw p1"></span>${K('x(t)')} &nbsp; <span class="sw p2"></span>${K('y(t)')} &nbsp; — periódicas de periodo ${K('2\\pi')}: son las funciones de altura</p>
       </div>
-    </div>
-    <p class="foot">Con foto es igual: gris → suavizado 3×3 → umbral de Otsu → componente mayor → contorno de Moore.</p>`,
-    notes: `Un corazón no es una función y = f(x): para un mismo x hay varios y. Por eso lo <b>recorremos</b>. Primero cerramos el trazo y medimos su longitud, 638 píxeles. Después ponemos 1024 puntos a la misma distancia y los llevamos al cuadrado de −1 a 1. Al punto k le asignamos t_k, de −π a π. Así obtenemos dos funciones periódicas, x(t) en azul e y(t) en rosado: <b>esas son las funciones de altura</b> a las que les sacamos la serie de Fourier. Con una foto es igual; el contorno sale de umbralizar la imagen y seguir su borde.`,
+    </div>`,
+    notes: `Un corazón no es una función y = f(x): para un mismo x hay varios y. Por eso lo <b>recorremos</b> y obtenemos dos funciones. Primero se decide <b>dónde empieza</b>: en un dibujo, donde apoyé el dedo; en una foto, el primer píxel del objeto leyendo la imagen como un libro; y el sentido es el del trazo. Se cierra el trazo y se mide: 638 píxeles. Luego se ponen 1024 puntos a la <b>misma distancia</b>; así da igual si dibujé rápido o lento. Se centra y se escala a [−1, 1], y al punto k le toca t_k, en el centro de su tramo. El resultado son x(t) e y(t): <b>las funciones de altura</b> a las que les sacamos la serie.`,
   },
   {
-    p: 2, time: 30, title: 'Los coeficientes',
+    p: 1, time: 30, title: '¿De qué depende?',
+    body: `<h2>¿De qué depende el resultado?</h2>
+    <div class="cols dep">
+      <div>
+        <table class="dep-table">
+          <thead><tr><th>Decisión</th><th>¿Cambia ${K('a_n, b_n')}?</th><th>¿Cambia la figura ${K('S_m')} y ${K('A_n')}?</th></tr></thead>
+          <tbody>
+            <tr><td>Punto inicial</td><td>Sí: se «rotan»</td><td class="no">No</td></tr>
+            <tr><td>Sentido del recorrido</td><td>Sí: ${K('b_n \\to -b_n')}</td><td class="no">No</td></tr>
+            <tr><td>Posición (centrar)</td><td>Solo ${K('a_0')}</td><td class="no">No, solo se traslada</td></tr>
+            <tr><td>Tamaño (escalar)</td><td>Todos × el mismo factor</td><td class="no">No, solo se escala</td></tr>
+            <tr><td>Velocidad del trazo, nº de puntos</td><td class="no">No (longitud de arco)</td><td class="no">No</td></tr>
+            <tr class="yes"><td>La forma</td><td>Sí</td><td>Sí: es lo único que importa</td></tr>
+          </tbody>
+        </table>
+        <p class="small">${K('A_n = \\sqrt{a_n^2 + b_n^2}')} es la amplitud de la frecuencia ${K('n')}.<br>${K('a_0/2')} es el promedio de la curva: su centro. En el corazón, ${K(`a_0/2 \\text{ de } y = ${tex(D.centroid.y, 4)}`)}: el centro queda arriba del centro del rectángulo porque los lóbulos tienen más contorno.</p>
+      </div>
+      <div>
+        ${depFig}
+        ${depTable}
+        <p class="small">Empezar en B (256 puntos después, ${K('\\tau = \\pi/2')}) cambia ${K('b_1 = ' + tex(D.original.rows[0].b))} por ${K('a_1 = ' + tex(D.shifted.rows[0].a))}; la amplitud y el error no cambian: ${K(`\\mathrm{ECM}(10) = ${tex(D.original.err10, 6)}`)} en los tres casos.</p>
+      </div>
+    </div>`,
+    notes: `¿Y si empiezo a dibujar en otro punto? Los coeficientes sueltos cambian: si empiezo un cuarto de vuelta después, el b_1 = 0.8726 pasa a ser a_1 = 0.8726. Pero <b>la amplitud A_n, el error y la figura S_m son idénticos</b>: es la misma curva recorrida desde otro lugar. Si la recorro al revés, solo cambia el signo de los b_n. Centrar solo afecta a a_0, y escalar multiplica todo por el mismo número. Y por remuestrear por longitud de arco, la velocidad del dibujo no importa. <b>Lo único que de verdad determina el resultado es la forma.</b>`,
+  },
+  {
+    p: 2, time: 25, title: 'Los coeficientes',
     body: `<h2>Cómo se calcula un coeficiente</h2>
     <div class="formula-grid">
       <div class="card"><p class="label">Definición</p>
@@ -241,7 +308,7 @@ const slides = [
     notes: `Los coeficientes se definen con integrales. El computador no integra de forma simbólica: usa la <b>regla del punto medio</b>. Partimos [−π, π] en 1024 pedazos de ancho Δt = 2π/1024 y evaluamos en el centro de cada pedazo, que es justamente t_k. Al multiplicar 1/π por 2π/M queda <b>2/M</b>. Entonces a_n es 2/M por la suma de x_k por coseno de n t_k. Esa es la fórmula que usa el programa y la que podemos defender.`,
   },
   {
-    p: 2, time: 40, title: 'Ejemplo b₁',
+    p: 2, time: 35, title: 'Ejemplo b₁',
     body: `<h2>Ejemplo: ${K('b_1')} de ${K('x(t)')} del corazón</h2>
     ${KD(`b_1 \\approx \\frac{2}{${M}}\\sum_{k=0}^{${M - 1}} x_k\\sin(t_k) = \\frac{2}{${M}}\\Big[${ptex(T.rows[0].g, 4)}${ptex(T.rows[0].basis, 4)} + \\cdots + ${ptex(T.mid[0].g, 4)}${ptex(T.mid[0].basis, 4)} + \\cdots\\Big]`)}
     <div class="cols tight">
@@ -279,7 +346,7 @@ const slides = [
     notes: `Comprobamos las cuentas de tres formas. Uno: como sin³t = (3 sin t − sin 3t)/4, la función 16 sin³t tiene b_1 = 12 y b_3 = −4 exactos, y el programa da eso. Dos: para f(x) = x, integrando por partes, b_n = 2(−1)^(n+1)/n; el error del programa es del orden de 10⁻⁵. Tres: el corazón es simétrico, x(t) es impar, así que sus a_n deben ser cero, y lo son. ${'Paso la palabra a <b data-person="3"></b>.'}`,
   },
   {
-    p: 3, time: 25, title: 'Sumas parciales',
+    p: 3, time: 20, title: 'Sumas parciales',
     body: `<h2>Sumas parciales: cómo se forma el contorno</h2>
     ${KD('S_m(t) = \\frac{a_0}{2} + \\sum_{n=1}^{m}\\big[a_n\\cos(nt) + b_n\\sin(nt)\\big] \\qquad\\text{figura} = \\big(S_m^x(t),\\,S_m^y(t)\\big)')}
     <div class="sm-row">${smallMultiples}</div>
@@ -287,7 +354,7 @@ const slides = [
     notes: `Con los coeficientes armamos la suma parcial S_m: a_0/2 más m términos de coseno y seno. Lo hacemos para x y para y, y dibujamos la curva. Con m = 1 sale una elipse; con 3 aparece la forma; con 10 ya es un corazón; con 50 casi no se distingue. La punta y el pico de arriba son lo último en formarse, porque ahí la curva cambia de dirección de golpe.`,
   },
   {
-    p: 3, time: 25, title: 'Error y Gibbs',
+    p: 3, time: 20, title: 'Error y Gibbs',
     body: `<h2>Error y fenómeno de Gibbs</h2>
     <div class="cols two">
       <div>
@@ -304,16 +371,46 @@ const slides = [
     notes: `Medimos el error cuadrático medio contra m. En escala logarítmica se ve que baja de forma constante. Donde la función <b>salta</b>, como en la onda cuadrada, aparece el fenómeno de Gibbs: la suma parcial se pasa cerca de un 9 % del salto, aquí llega a 1.179, y eso no desaparece aunque aumente m; solo se angosta.`,
   },
   {
-    p: 3, time: 60, title: 'Demo en vivo',
+    p: 3, time: 25, title: '¿Tiene que ser cerrada?',
+    body: `<h2>¿Tiene que ser una figura cerrada?</h2>
+    <p class="lead-sm"><b>No, pero la serie siempre la cierra:</b> es periódica, ${K('S_m(-\\pi) = S_m(\\pi)')}. Si la línea no termina donde empezó, la pregunta es <b>cómo</b> se cierra. Ejemplo: un arco abierto, con ${K('S_{10}')}:</p>
+    <div class="cols three-eq">
+      <div class="opt bad">
+        ${lineFig(LN.open, true)}
+        <h4>1 · Sin cerrar</h4>
+        <p>${K('x(\\pi) \\ne x(-\\pi)')}: hay un <b>salto</b> ⇒ Gibbs. La serie igual cruza de un extremo al otro, con ondas.</p>
+        <p class="nums">${K('A_n \\sim 1/n')} (a la mitad al doblar ${K('n')}): ${aList(LN.open)}</p>
+        <p class="nums">${K(`\\mathrm{ECM}(10) = ${tex(LN.open.err10, 4)}`)}</p>
+      </div>
+      <div class="opt good">
+        ${lineFig(LN.closed, false)}
+        <h4>2 · Cerrar con una recta <span class="tag">la app</span></h4>
+        <p>Continua, solo con esquinas. Converge rápido, pero la recta pasa a ser parte de la figura.</p>
+        <p class="nums">${K('A_n \\sim 1/n^2')} (a la cuarta parte): ${aList(LN.closed)}</p>
+        <p class="nums">${K(`\\mathrm{ECM}(10) = ${tex(LN.closed.err10, 4)}`)}</p>
+      </div>
+      <div class="opt good">
+        ${lineFig(LN.back, false)}
+        <h4>3 · Ida y vuelta</h4>
+        <p>${K('x(-t) = x(t)')}: <b>extensión par</b> ⇒ solo cosenos, ${K('b_n = 0')} (el programa da ${K(tex(LN.back.maxB, 1))}). Sin recta extra.</p>
+        <p class="nums">${K('A_n \\sim 1/n^2')}: ${aList(LN.back)}</p>
+        <p class="nums">${K(`\\mathrm{ECM}(10) = ${tex(LN.back.err10, 4)}`)}</p>
+      </div>
+    </div>
+    <p class="foot">En el modo ${K('f(x)')} la gráfica también es una línea: su extensión periódica salta si ${K('f(-\\pi) \\ne f(\\pi)')}. Por eso ${K('f(x) = x')} tiene Gibbs en ${K('\\pm\\pi')} y ${K('|x|')} no.</p>`,
+    notes: `¿Tiene que ser cerrada? <b>No, pero Fourier siempre la cierra</b>, porque la serie es periódica: en t = −π y en t = π vale lo mismo. Con una línea abierta hay tres opciones. Uno: no cerrarla. Entonces hay un salto, la serie cruza igual de un extremo al otro y aparece Gibbs; los coeficientes bajan como 1/n y el error con 10 términos es 0.139. Dos: cerrarla con una recta, que es lo que hace la app. Ya no hay salto, los coeficientes bajan como 1/n² y el error es 20 veces menor; el costo es que la recta aparece en el dibujo. Tres: ir y volver por la misma línea. La función queda par, así que solo hay cosenos (todos los b_n dan cero) y tampoco hay salto. Es la extensión par que vimos en clase.`,
+  },
+  {
+    p: 3, time: 40, title: 'Demo en vivo',
     body: `<h2>Demo en vivo</h2>
     <ol class="demo">
-      <li><b>Dibujar</b> una figura con el dedo o el mouse <span class="t">10 s</span></li>
-      <li><b>Mover ${K('m')}</b>: 1 → 3 → 10 → 30, y luego el botón ▶ para animar <span class="t">15 s</span></li>
-      <li><b>Tabla</b> → clic en ${K('n = 3')} → pestaña <b>Coeficiente</b>: fórmula, ${K('n')} sustituido, los ${M} productos y la suma acumulada <span class="t">20 s</span></li>
-      <li><b>Foto</b> con la cámara trasera del celular: etapas en <b>Preparación</b> <span class="t">15 s</span></li>
+      <li><b>Dibujar</b> una figura con el dedo o el mouse <span class="t">8 s</span></li>
+      <li><b>Mover ${K('m')}</b>: 1 → 3 → 10 → 30, y luego el botón ▶ para animar <span class="t">10 s</span></li>
+      <li><b>Tabla</b> → clic en ${K('n = 3')} → pestaña <b>Coeficiente</b>: fórmula, ${K('n')} sustituido, los ${M} productos y la suma acumulada <span class="t">15 s</span></li>
+      <li><b>Gráfica f(x)</b>: el mismo dibujo como función de altura (su borde superior) <span class="t">7 s</span></li>
     </ol>
     <p class="callout">Atajos: ← → cambian ${K('m')}, 1 · 3 · 5 · 0 = m 1, 3, 5, 10, espacio anima, P modo presentación.</p>`,
-    notes: `Ahora la demo. [Cambiar a la app]. Dibujo una figura... muevo m: 1, 3, 10, 30, y animo. Abro la tabla, toco n = 3 y en la pestaña Coeficiente se ve la fórmula con n sustituido, los 1024 productos y su suma, que coincide con la tabla. Por último, una foto con el celular: en Preparación se ven el umbral, la componente y el contorno.`,
+    notes: `Ahora la demo. [Cambiar a la app]. Dibujo una figura... muevo m: 1, 3, 10, 30, y animo. Abro la tabla, toco n = 3 y en la pestaña Coeficiente se ve la fórmula con n sustituido, los 1024 productos y su suma, que coincide con la tabla. Por último paso a Gráfica f(x): el mismo dibujo, ahora como función de altura (su borde superior). Si sobra tiempo: una foto con el celular.`,
   },
   {
     p: 3, time: 10, title: 'Cierre',
@@ -325,19 +422,80 @@ const slides = [
     </div>`,
     notes: `Para cerrar: cada coeficiente es 2/M por la suma de la función por el coseno o el seno en los 1024 puntos t_k. El computador hace las cuentas, pero cada una se puede ver y explicar. Gracias, ¿preguntas?`,
   },
+
+  // ======== RESPALDO: solo si preguntan (no cuentan en los 5 minutos) ========
+  {
+    p: 1, time: 0, backup: true, title: 'Respaldo: punto inicial y sentido',
+    body: `<h2>Por qué el punto inicial no cambia la figura</h2>
+    <p class="label">Empezar ${K('\\tau')} más adelante: ${K('\\tilde g(t) = g(t+\\tau)')}</p>
+    ${KD('a_n\\cos n(t+\\tau) + b_n\\sin n(t+\\tau) = \\underbrace{(a_n\\cos n\\tau + b_n\\sin n\\tau)}_{\\tilde a_n}\\cos nt + \\underbrace{(b_n\\cos n\\tau - a_n\\sin n\\tau)}_{\\tilde b_n}\\sin nt')}
+    <div class="cols two">
+      <div>
+        ${KD('\\begin{pmatrix}\\tilde a_n\\\\ \\tilde b_n\\end{pmatrix} = \\begin{pmatrix}\\cos n\\tau & \\sin n\\tau\\\\ -\\sin n\\tau & \\cos n\\tau\\end{pmatrix}\\begin{pmatrix}a_n\\\\ b_n\\end{pmatrix} \\Rightarrow \\tilde a_n^2 + \\tilde b_n^2 = a_n^2 + b_n^2')}
+        <p>Es una <b>rotación</b> de ${K('(a_n, b_n)')} en un ángulo ${K('n\\tau')}: cambian los números, no la amplitud. Y ${K('\\tilde S_m(t) = S_m(t+\\tau)')}: los mismos puntos, recorridos desde otro lugar.</p>
+        <p class="label">Recorrer al revés: ${K('\\tilde g(t) = g(-t)')}</p>
+        <p>${K('\\cos')} es par y ${K('\\sin')} es impar ⇒ ${K('\\tilde a_n = a_n')}, ${K('\\tilde b_n = -b_n')}.</p>
+      </div>
+      <div>
+        <p class="label">En los ${M} puntos es exacto</p>
+        <p>Correr el inicio 256 puntos es ${K(`\\tau = 256\\cdot\\tfrac{2\\pi}{${M}} = \\tfrac{\\pi}{2}`)}; invertir es ${K('k \\to M-1-k')}, y ${K('t_{M-1-k} = -t_k')}.</p>
+        ${depTable}
+        <p>Con ${K('n = 1')}: ${K(`\\tilde a_1 = a_1\\cos\\tfrac{\\pi}{2} + b_1\\sin\\tfrac{\\pi}{2} = b_1 = ${tex(D.original.rows[0].b)}`)}. Distancia máxima entre los dibujos de ${K('S_{10}')}: ${K(tex(D.shapeDiffShifted, 1))}: la <b>misma</b> curva.</p>
+      </div>
+    </div>`,
+    notes: `Si preguntan por el punto inicial: correr el inicio equivale a cambiar t por t + τ. Al expandir cos n(t+τ) y sin n(t+τ) se ve que el par (a_n, b_n) se rota un ángulo nτ, así que a_n² + b_n² no cambia. La suma parcial es la misma curva recorrida desde otro lugar. Recorrer al revés es cambiar t por −t: los cosenos no cambian y los senos cambian de signo.`,
+  },
+  {
+    p: 2, time: 0, backup: true, title: 'Respaldo: punto medio y M',
+    body: `<h2>Por qué la suma da exacto y por qué ${K(`M = ${M}`)}</h2>
+    <div class="cols two">
+      <div>
+        <p class="label">Ortogonalidad discreta</p>
+        <p>Con ${K('t_k = -\\pi + 2\\pi\\frac{k+0.5}{M}')}, la suma de una onda sobre los ${M} puntos se cancela (serie geométrica de raíces de la unidad):</p>
+        ${KD('\\sum_{k=0}^{M-1} e^{\\,i j t_k} = 0 \\quad\\text{si } j \\text{ no es múltiplo de } M')}
+        ${KD('\\Rightarrow\\ \\frac{2}{M}\\sum_{k=0}^{M-1}\\cos(n t_k)\\cos(m t_k) = \\delta_{nm}, \\qquad 1 \\le n, m,\\ n+m < M')}
+        <p>Igual que las integrales. Por eso, si ${K('x(t)')} es un polinomio trigonométrico de grado ${K('< M/2')}, la suma da los coeficientes <b>exactos</b>: ${K('16\\sin^3 t')} da 12 y −4 sin error.</p>
+      </div>
+      <div>
+        <p class="label">Aliasing: el límite de ${K('n')}</p>
+        ${KD(`e^{\\,i M t_k} = e^{-iM\\pi}\\,e^{\\,i\\pi(2k+1)} = -1 \\;\\Rightarrow\\; \\cos\\big((M-n)t_k\\big) = -\\cos(n t_k)`)}
+        <p>En los ${M} puntos la frecuencia ${K('M-n')} no se distingue de ${K('n')}: solo tiene sentido ${K(`n < M/2 = ${M / 2}`)}. Usamos ${K('n \\le 150')}, con margen.</p>
+        <p class="label">Cuando hay saltos</p>
+        <p>Si la función salta (como ${K('f(x) = x')} en ${K('\\pm\\pi')}), el punto medio ya no es exacto: el error baja como ${K('h^2')}, con ${K('h = 2\\pi/M')}. Para ${K('f(x) = x')} el error es del orden de ${K('10^{-5}')}.</p>
+      </div>
+    </div>`,
+    notes: `Si preguntan por qué la suma da exacto: en estos 1024 puntos, cosenos de distinta frecuencia siguen siendo ortogonales, igual que con la integral. Por eso un polinomio trigonométrico de grado menor que 512 se recupera sin error. El límite es el aliasing: en esos puntos, la frecuencia 1024 − n se ve igual que n, así que n tiene que ser menor que 512; usamos 150.`,
+  },
+  {
+    p: 1, time: 0, backup: true, title: 'Respaldo: contorno de una foto',
+    body: `<h2>Cómo se halla el contorno de una foto</h2>
+    <ol class="steps photo">
+      <li><b>Gris:</b> ${K('G = 0.299R + 0.587G + 0.114B')} (brillo que percibe el ojo).</li>
+      <li><b>Suavizado 3×3:</b> cada píxel pasa a ser el promedio de sus 9 vecinos; quita el ruido.</li>
+      <li><b>Umbral de Otsu:</b> prueba todos los umbrales ${K('T')} y se queda con el que mejor separa dos grupos de grises:
+        ${KD('T^* = \\arg\\max_T\\ w_0(T)\\,w_1(T)\\,\\big(\\mu_0(T) - \\mu_1(T)\\big)^2')}
+        ${K('w')}: fracción de píxeles de cada grupo, ${K('\\mu')}: su gris promedio. Objeto = gris ≤ ${K('T^*')}; si el «objeto» ocupa casi todo el borde de la imagen, se invierte (era el fondo).</li>
+      <li><b>¿Cuál mancha?</b> Se agrupan los píxeles del objeto que se tocan (8 vecinos). Automático: el grupo <b>más grande</b>. Si el usuario <b>toca el objeto</b>, se usa el grupo que contiene ese píxel, y su brillo decide si el objeto es lo claro o lo oscuro. La app no «reconoce» caras: separa por brillo. En un retrato con fondo de árboles, la mancha clara más grande era el cielo; tocando la cara se toma la cara.</li>
+      <li><b>Contorno de Moore:</b> el <b>inicio</b> es el primer píxel del objeto leyendo de arriba abajo y de izquierda a derecha (su vecino izquierdo es fondo). Desde cada píxel se revisan sus 8 vecinos en sentido horario, empezando por el que se acaba de dejar; el primero que es objeto es el siguiente punto. Se para al volver al inicio entrando igual (criterio de Jacob).</li>
+      <li><b>Media móvil de 3 puntos</b> para quitar la escalera de píxeles. Desde aquí, todo es igual que con un dibujo.</li>
+    </ol>`,
+    notes: `Si preguntan por la foto: la pasamos a gris, la suavizamos y elegimos el umbral con el método de Otsu, que maximiza la separación entre el grupo oscuro y el claro. Nos quedamos con la mancha más grande y seguimos su borde con el algoritmo de Moore, que empieza en el primer píxel de arriba a la izquierda y gira en sentido horario. Ese punto de partida es el t = −π de la foto.`,
+  },
 ]
 
-const total = slides.reduce((s, x) => s + x.time, 0)
-const per = [1, 2, 3].map((p) => slides.filter((s) => s.p === p).reduce((a, s) => a + s.time, 0))
+const main = slides.filter((s) => !s.backup)
+const total = main.reduce((s, x) => s + x.time, 0)
+const per = [1, 2, 3].map((p) => main.filter((s) => s.p === p).reduce((a, s) => a + s.time, 0))
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 console.log(`Tiempo total ${mmss(total)} · por persona ${per.map(mmss).join(' / ')}`)
 
+let backupNo = 0
 const slideHtml = slides
   .map(
-    (s, i) => `<section class="slide" data-p="${s.p}" data-time="${s.time}" aria-label="Diapositiva ${i + 1}: ${s.title}">
-  <header class="who"><span class="dot p${s.p}"></span><b data-person="${s.p}"></b><span class="sep">·</span>${mmss(s.time)}</header>
+    (s, i) => `<section class="slide${s.backup ? ' backup' : ''}" data-p="${s.p}" data-time="${s.time}" aria-label="Diapositiva ${i + 1}: ${s.title}">
+  <header class="who">${s.backup ? '<span class="tag">Respaldo · solo si preguntan</span>' : ''}<span class="dot p${s.p}"></span><b data-person="${s.p}"></b>${s.backup ? '' : `<span class="sep">·</span>${mmss(s.time)}`}</header>
   <div class="content">${s.body}</div>
-  <footer><span>Fourier Lab</span><span>${i + 1} / ${slides.length}</span></footer>
+  <footer><span>Fourier Lab</span><span>${s.backup ? `Respaldo R${++backupNo}` : `${i + 1} / ${main.length}`}</span></footer>
   <aside class="notes">${s.notes}</aside>
 </section>`,
   )
@@ -394,7 +552,30 @@ figcaption,.cap{font-size:15px;color:var(--muted);margin:2px 0 0;text-align:cent
 .callout{margin:auto 0 0;background:color-mix(in srgb,var(--accent) 10%,white);border-left:5px solid var(--accent);border-radius:10px;padding:14px 18px;font-size:19px;line-height:1.45}
 .foot{margin:auto 0 0;font-size:16px;color:var(--muted)}
 .cols{display:grid;grid-template-columns:300px 1fr;gap:34px;align-items:start}
-.cols.two{grid-template-columns:1fr 1fr;gap:34px}
+.cols.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:34px}
+.katex{text-transform:none}
+.steps.dense{font-size:15.5px;line-height:1.42;gap:5px;margin-bottom:2px}
+.steps.photo{font-size:19px;line-height:1.5;gap:10px;margin-top:6px}
+.cols.dep{grid-template-columns:1.15fr 1fr;gap:28px}
+.cols.dep .shape{width:180px;display:block;margin:-6px auto 2px}
+.dep-table{border-collapse:collapse;width:100%;font-size:16.5px}
+.dep-table th{text-align:left;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px;border-bottom:2px solid var(--line)}
+.dep-table td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.dep-table td.no{color:var(--accent);font-weight:600}
+.dep-table tr.yes td{background:color-mix(in srgb,var(--warn) 12%,white);font-weight:700}
+th.sep-l,td.sep-l{border-left:1px solid var(--line)}
+.lead-sm{font-size:18px;margin:0;line-height:1.45}
+.cols.three-eq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.opt{border:1px solid var(--line);border-radius:14px;padding:6px 14px 10px;background:var(--soft)}
+.opt.bad{border-color:color-mix(in srgb,var(--warn) 45%,white)}
+.opt .shape{width:100%;max-width:300px;display:block;margin:4px auto 0}
+.opt h4{margin:2px 0 4px;font-size:18px}
+.opt p{margin:3px 0;font-size:14.5px;line-height:1.4}
+.opt p.nums{font-size:13.5px;color:var(--muted)}
+.tag{display:inline-block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#fff;background:var(--accent);border-radius:999px;padding:2px 8px;vertical-align:middle;margin-right:6px}
+.slide.backup{background:#fbfbfd}
+.slide.backup .tag{background:var(--muted)}
+.slide.backup p{font-size:16.5px;line-height:1.45;margin:6px 0}
 .cols.tight{grid-template-columns:1.1fr 1fr;gap:26px}
 .cols.three{grid-template-columns:minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1fr);gap:16px}
 .cols.three .katex-display{font-size:.92em}

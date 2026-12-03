@@ -17,6 +17,11 @@ export interface VisionParams {
   invert: boolean
   /** generar imágenes de cada etapa (false en el contorno en vivo) */
   stages?: boolean
+  /**
+   * Punto tocado por el usuario (en píxeles de la imagen). Si existe, el objeto es la mancha
+   * que contiene ese punto (en vez de la más grande) y su brillo decide la polaridad.
+   */
+  seed?: Pt | null
 }
 
 export interface Stage {
@@ -34,6 +39,10 @@ export interface VisionResult {
   autoInverted: boolean
   invert: boolean
   componentSize: number
+  /** cómo se eligió el objeto */
+  picked: 'largest' | 'seed'
+  /** el punto tocado era claro: el objeto son los píxeles por encima del umbral */
+  seedBright: boolean
   contour: Pt[]
   stages: Stage[]
   ms: number
@@ -90,6 +99,35 @@ export function otsu(gray: Uint8Array): number {
     }
   }
   return thr
+}
+
+/** Componente conexa (vecindad 8) que contiene el píxel `start`. */
+export function componentAt(mask: Uint8Array, w: number, h: number, start: number): { mask: Uint8Array; size: number } {
+  const out = new Uint8Array(w * h)
+  if (start < 0 || start >= mask.length || !mask[start]) return { mask: out, size: 0 }
+  const stack = new Int32Array(w * h)
+  let top = 0, size = 0
+  stack[top++] = start
+  out[start] = 1
+  while (top) {
+    const p = stack[--top]
+    size++
+    const px = p % w, py = (p - px) / w
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = py + dy
+      if (yy < 0 || yy >= h) continue
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = px + dx
+        if (xx < 0 || xx >= w) continue
+        const q = yy * w + xx
+        if (mask[q] && !out[q]) {
+          out[q] = 1
+          stack[top++] = q
+        }
+      }
+    }
+  }
+  return { mask: out, size }
 }
 
 /** Componente conexa mayor (vecindad 8). Devuelve una máscara solo con ella. */
@@ -228,14 +266,28 @@ export function runPipeline(img: RGBAImage, params: VisionParams): VisionResult 
   const bin = new Uint8Array(w * h)
   for (let i = 0; i < bin.length; i++) bin[i] = blurred[i] <= thr ? 1 : 0
 
-  // Polaridad automática: el objeto no debería ocupar la mayor parte del borde de la imagen.
-  let border = 0, borderFg = 0
-  for (let x = 0; x < w; x++) { border += 2; borderFg += bin[x] + bin[(h - 1) * w + x] }
-  for (let y = 1; y < h - 1; y++) { border += 2; borderFg += bin[y * w] + bin[y * w + w - 1] }
-  const autoInverted = borderFg > border / 2
-  if (autoInverted !== params.invert) for (let i = 0; i < bin.length; i++) bin[i] = 1 - bin[i]
+  const seed = params.seed
+  const seedIdx = seed
+    ? Math.min(h - 1, Math.max(0, Math.round(seed.y))) * w + Math.min(w - 1, Math.max(0, Math.round(seed.x)))
+    : -1
+  const seedBright = seedIdx >= 0 && blurred[seedIdx] > thr
 
-  const { mask: comp, size } = largestComponent(bin, w, h)
+  let autoInverted = false
+  let flip: boolean
+  if (seedIdx >= 0) {
+    // Punto tocado: el objeto es del mismo lado del umbral que ese píxel.
+    flip = seedBright
+  } else {
+    // Polaridad automática: el objeto no debería ocupar la mayor parte del borde de la imagen.
+    let border = 0, borderFg = 0
+    for (let x = 0; x < w; x++) { border += 2; borderFg += bin[x] + bin[(h - 1) * w + x] }
+    for (let y = 1; y < h - 1; y++) { border += 2; borderFg += bin[y * w] + bin[y * w + w - 1] }
+    autoInverted = borderFg > border / 2
+    flip = autoInverted !== params.invert
+  }
+  if (flip) for (let i = 0; i < bin.length; i++) bin[i] = 1 - bin[i]
+
+  const { mask: comp, size } = seedIdx >= 0 ? componentAt(bin, w, h, seedIdx) : largestComponent(bin, w, h)
   const contour = size >= 20 ? mooreTrace(comp, w, h) : []
 
   const stages: Stage[] = []
@@ -246,10 +298,15 @@ export function runPipeline(img: RGBAImage, params: VisionParams): VisionResult 
     stages.push({
       id: 'threshold',
       label: 'Umbral',
-      info: `Otsu = ${otsuT}${params.threshold != null ? `, manual = ${thr}` : ''}${autoInverted !== params.invert ? ', invertido' : ''}`,
+      info: `Otsu = ${otsuT}${params.threshold != null ? `, manual = ${thr}` : ''}${flip ? (seedIdx >= 0 ? ', objeto claro' : ', invertido') : ''}`,
       image: maskImage(bin, w, h, [255, 255, 255]),
     })
-    stages.push({ id: 'component', label: 'Componente mayor', info: `${size} px`, image: maskImage(comp, w, h, [94, 234, 212], bin) })
+    stages.push({
+      id: 'component',
+      label: seedIdx >= 0 ? 'Mancha tocada' : 'Componente mayor',
+      info: `${size} px`,
+      image: maskImage(comp, w, h, [94, 234, 212], bin),
+    })
     stages.push({ id: 'contour', label: 'Contorno (Moore)', info: `${contour.length} puntos`, image: contourImage(img, contour) })
   }
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -261,6 +318,8 @@ export function runPipeline(img: RGBAImage, params: VisionParams): VisionResult 
     autoInverted,
     invert: params.invert,
     componentSize: size,
+    picked: seedIdx >= 0 ? 'seed' : 'largest',
+    seedBright,
     contour,
     stages,
     ms: t1 - t0,

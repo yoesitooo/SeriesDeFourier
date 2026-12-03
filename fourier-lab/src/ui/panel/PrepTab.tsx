@@ -3,11 +3,13 @@ import { useStore } from '../../state/store'
 import { fmt, fmtTex } from '../../lib/format'
 import { Tex } from '../Tex'
 import { PointsPlot, StageImage } from './common'
+import { runPhoto } from '../photoFlow'
 
 export function PrepTab() {
   const an = useStore((s) => s.analysis)
   const source = useStore((s) => s.source)
   const photo = useStore((s) => s.photo)
+  const setPhoto = useStore((s) => s.setPhoto)
   const raw = useMemo(() => {
     if (!an) return null
     const pts = an.mode === 'contour' ? an.prep.cleaned : an.prep.cleaned
@@ -24,16 +26,47 @@ export function PrepTab() {
     <div className="tab-body">
       {showPhoto && photo.result && (
         <section>
-          <h3>Foto → contorno</h3>
+          <div className="row-between">
+            <h3>Foto → contorno</h3>
+            {photo.seed && (
+              <button className="chip" onClick={() => { setPhoto({ seed: null }); runPhoto() }}>
+                Volver a automático
+              </button>
+            )}
+          </div>
+          <p className="pick-hint">
+            {photo.seed
+              ? 'Objeto elegido por ti. Toca otro punto para cambiarlo.'
+              : '¿No tomó el objeto que querías? Toca el objeto en cualquiera de estas imágenes.'}
+          </p>
           <div className="gallery">
             {photo.result.stages.map((s) => (
-              <StageImage key={s.id} image={s.image} label={s.label} info={s.info} />
+              <StageImage
+                key={s.id}
+                image={s.image}
+                label={s.label}
+                info={s.info}
+                seed={photo.seed}
+                onPick={(p) => {
+                  setPhoto({ seed: p })
+                  runPhoto()
+                }}
+              />
             ))}
           </div>
           <ul className="params">
             <li>Umbral de Otsu: <b>{photo.result.otsu}</b>{photo.threshold != null && <> · manual: <b>{photo.result.threshold}</b></>}</li>
-            <li>Objeto = píxeles con gris ≤ umbral{photo.result.autoInverted !== photo.result.invert ? ' (invertido)' : ''}</li>
-            <li>Componente mayor: <b>{photo.result.componentSize}</b> px · contorno: <b>{photo.result.contour.length}</b> puntos</li>
+            {photo.result.picked === 'seed' ? (
+              <li>
+                Objeto = píxeles {photo.result.seedBright ? 'más claros' : 'más oscuros o iguales'} que el umbral, como el punto que tocaste
+              </li>
+            ) : (
+              <li>Objeto = píxeles con gris ≤ umbral{photo.result.autoInverted !== photo.result.invert ? ' (invertido: lo oscuro tocaba casi todo el borde)' : ''}</li>
+            )}
+            <li>
+              {photo.result.picked === 'seed' ? 'Mancha que contiene el punto tocado' : 'Componente mayor'}: <b>{photo.result.componentSize}</b> px · contorno:{' '}
+              <b>{photo.result.contour.length}</b> puntos
+            </li>
             <li>Tiempo: <b>{Math.round(photo.result.ms)}</b> ms (Web Worker)</li>
           </ul>
         </section>

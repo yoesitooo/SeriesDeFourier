@@ -105,6 +105,39 @@ describe('visión', () => {
     expect(res.componentSize).toBeLessThan(200 * 150 * 0.5)
   })
 
+  it('caso retrato: la mancha más grande es el cielo; tocando la cara se toma la cara', () => {
+    // fondo oscuro, "cielo" claro grande en la esquina, "cara" clara más pequeña en el centro
+    const w = 300, h = 400
+    const data = new Uint8ClampedArray(w * h * 4)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const sky = x + y < 220
+        const face = (x - 150) ** 2 / 45 ** 2 + (y - 170) ** 2 / 60 ** 2 < 1
+        const v = sky || face ? 200 : 40
+        const j = (y * w + x) * 4
+        data[j] = data[j + 1] = data[j + 2] = v
+        data[j + 3] = 255
+      }
+    const img = { width: w, height: h, data }
+    const auto = runPipeline(img, { threshold: null, invert: false, stages: false })
+    expect(auto.picked).toBe('largest')
+    const autoXs = auto.contour.map((p) => p.x)
+    expect(Math.min(...autoXs)).toBe(0) // tomó el cielo (toca el borde izquierdo)
+
+    const tapped = runPipeline(img, { threshold: null, invert: false, seed: { x: 150, y: 170 }, stages: false })
+    expect(tapped.picked).toBe('seed')
+    expect(tapped.seedBright).toBe(true)
+    const xs = tapped.contour.map((p) => p.x), ys = tapped.contour.map((p) => p.y)
+    expect(Math.min(...xs)).toBeGreaterThan(100) // es la cara: un óvalo centrado
+    expect(Math.max(...xs)).toBeLessThan(200)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(110)
+    expect(Math.abs(tapped.componentSize - Math.PI * 45 * 60)).toBeLessThan(300)
+
+    // tocar el fondo oscuro elige lo oscuro como objeto
+    const dark = runPipeline(img, { threshold: null, invert: false, seed: { x: 280, y: 380 }, stages: false })
+    expect(dark.seedBright).toBe(false)
+  })
+
   it('imagen vacía no rompe nada', () => {
     const img: RGBAImage = { width: 50, height: 40, data: new Uint8ClampedArray(50 * 40 * 4).fill(255) }
     const res = runPipeline(img, { threshold: null, invert: false, stages: false })

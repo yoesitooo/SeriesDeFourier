@@ -71,10 +71,11 @@ function PhotoRow() {
           >
             Otsu
           </button>
-          <label className="check">
+          <label className="check" title={photo.seed ? 'El punto que tocaste ya decide qué es objeto' : undefined}>
             <input
               type="checkbox"
               checked={photo.invert}
+              disabled={!!photo.seed}
               onChange={(e) => {
                 setPhoto({ invert: e.target.checked })
                 runPhoto()
@@ -82,6 +83,11 @@ function PhotoRow() {
             />
             invertir
           </label>
+          {photo.seed && (
+            <button className="chip on" onClick={() => { setPhoto({ seed: null }); runPhoto() }} title="Volver a la mancha más grande">
+              objeto tocado ✕
+            </button>
+          )}
           {photo.busy && <span className="muted">procesando…</span>}
           {!photo.busy && photo.result && <span className="muted">{Math.round(photo.result.ms)} ms</span>}
         </div>

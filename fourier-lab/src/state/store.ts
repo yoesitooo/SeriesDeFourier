@@ -39,6 +39,8 @@ export interface PhotoState {
   result: VisionResult | null
   threshold: number | null
   invert: boolean
+  /** punto tocado sobre la foto (píxeles de la imagen); null = mancha más grande */
+  seed: Pt | null
   busy: boolean
 }
 
@@ -116,7 +118,7 @@ export const useStore = create<State>((set, get) => ({
   showOriginal: true,
   tab: 'coef',
   coef: { kind: 'b', variable: 0, n: 1 },
-  photo: { image: null, result: null, threshold: null, invert: false, busy: false },
+  photo: { image: null, result: null, threshold: null, invert: false, seed: null, busy: false },
   cameraOpen: false,
   presentation: false,
   theme: initialTheme(),

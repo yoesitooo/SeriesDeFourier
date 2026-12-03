@@ -59,14 +59,41 @@ export function Seg<T extends string | number>(props: {
   )
 }
 
-export function StageImage({ image, label, info }: { image: RGBAImage; label: string; info: string }) {
+export function StageImage(props: {
+  image: RGBAImage
+  label: string
+  info: string
+  /** al tocar la imagen: coordenadas en píxeles de la imagen */
+  onPick?: (p: { x: number; y: number }) => void
+  seed?: { x: number; y: number } | null
+}) {
+  const { image, label, info, onPick, seed } = props
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (ref.current) imageToCanvas(image, ref.current)
   }, [image])
   return (
-    <figure className="stage-img">
-      <canvas ref={ref} role="img" aria-label={label} />
+    <figure className={`stage-img ${onPick ? 'pickable' : ''}`}>
+      <div className="stage-img-box">
+        <canvas
+          ref={ref}
+          role="img"
+          aria-label={label}
+          data-testid={`stage-${label}`}
+          onClick={(e) => {
+            if (!onPick) return
+            const r = e.currentTarget.getBoundingClientRect()
+            onPick({ x: ((e.clientX - r.left) / r.width) * image.width, y: ((e.clientY - r.top) / r.height) * image.height })
+          }}
+        />
+        {seed && (
+          <span
+            className="seed-dot"
+            style={{ left: `${(seed.x / image.width) * 100}%`, top: `${(seed.y / image.height) * 100}%` }}
+            aria-hidden
+          />
+        )}
+      </div>
       <figcaption>
         <strong>{label}</strong>
         <span>{info}</span>
