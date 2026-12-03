@@ -6,6 +6,7 @@ import { FigureCanvas } from './FigureCanvas'
 import { Controls } from './Controls'
 import { OperationsPanel } from './OperationsPanel'
 import { CameraView } from './CameraView'
+import { Spectrum } from './Spectrum'
 import { Timer, usePresentation, useShortcuts } from './presentation'
 
 export function App() {
@@ -55,13 +56,14 @@ export function App() {
         <div className="left">
           <InputBar />
           <FigureCanvas />
+          <Spectrum />
           <Controls />
         </div>
         <OperationsPanel />
       </main>
       <CameraView />
       {toast && (
-        <div className="toast" role="status" data-testid="toast">
+        <div className="toast" role="status" data-testid="toast" key={toast}>
           {toast}
         </div>
       )}

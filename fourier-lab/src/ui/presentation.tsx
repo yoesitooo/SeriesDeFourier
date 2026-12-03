@@ -40,6 +40,7 @@ export function useShortcuts() {
       else if (e.key === 'ArrowDown') { st.setPlaying(false); st.setM(st.m - 10) }
       else if (e.key === ' ') { if (el?.tagName === 'BUTTON') return; st.setPlaying(!st.playing) }
       else if (e.key === 'p' || e.key === 'P') st.setPresentation(!st.presentation)
+      else if (e.key === 'e' || e.key === 'E') st.setView(st.view === 'epicycles' ? 'figure' : 'epicycles')
       else return
       e.preventDefault()
     }

@@ -5,6 +5,13 @@ import { Tex } from '../Tex'
 import { PointsPlot, StageImage } from './common'
 import { runPhoto } from '../photoFlow'
 
+const METHOD_TEXT = {
+  contrast: { name: 'Contraste', how: 'Cada píxel se pasa a gris y se separa en claro u oscuro con el umbral de Otsu.' },
+  color: { name: 'Color de fondo', how: 'El color del fondo es la mediana del borde de la foto; cada píxel vale su distancia a ese color.' },
+  person: { name: 'Persona (IA)', how: 'Una red neuronal (MediaPipe, en este navegador) da la probabilidad de que cada píxel sea parte de una persona.' },
+  touch: { name: 'Objeto tocado (IA)', how: 'Una red neuronal (MediaPipe "magic touch") recorta el objeto que contiene el punto tocado.' },
+} as const
+
 export function PrepTab() {
   const an = useStore((s) => s.analysis)
   const source = useStore((s) => s.source)
@@ -35,14 +42,19 @@ export function PrepTab() {
             )}
           </div>
           <p className="pick-hint">
-            {photo.seed
-              ? 'Objeto elegido por ti. Toca otro punto para cambiarlo.'
-              : '¿No tomó el objeto que querías? Toca el objeto en cualquiera de estas imágenes.'}
+            {photo.method === 'touch'
+              ? photo.seed
+                ? 'La IA recortó el objeto que tocaste. Toca otro para cambiarlo.'
+                : 'Toca el objeto que quieres en cualquiera de estas imágenes y la IA lo recorta.'
+              : photo.seed
+                ? 'Objeto elegido por ti. Toca otro punto para cambiarlo.'
+                : '¿No tomó el objeto que querías? Tócalo en cualquiera de estas imágenes, o prueba otro método arriba.'}
           </p>
-          <div className="gallery">
-            {photo.result.stages.map((s) => (
+          <div className="gallery" key={`${photo.result.method}-${photo.result.width}x${photo.result.height}`}>
+            {photo.result.stages.map((s, i) => (
               <StageImage
                 key={s.id}
+                index={i}
                 image={s.image}
                 label={s.label}
                 info={s.info}
@@ -55,19 +67,40 @@ export function PrepTab() {
             ))}
           </div>
           <ul className="params">
-            <li>Umbral de Otsu: <b>{photo.result.otsu}</b>{photo.threshold != null && <> · manual: <b>{photo.result.threshold}</b></>}</li>
-            {photo.result.picked === 'seed' ? (
+            <li>
+              Método: <b>{METHOD_TEXT[photo.result.method].name}</b>. {METHOD_TEXT[photo.result.method].how}
+              {photo.result.background && (
+                <>
+                  {' '}Fondo ≈{' '}
+                  <span className="color-dot" style={{ background: `rgb(${photo.result.background.join(',')})` }} />{' '}
+                  rgb({photo.result.background.join(', ')}).
+                </>
+              )}
+            </li>
+            <li>
+              {photo.result.method === 'person' || photo.result.method === 'touch' ? 'Umbral fijo' : 'Umbral de Otsu'}: <b>{photo.result.otsu}</b>
+              {photo.threshold != null && <> · manual: <b>{photo.result.threshold}</b></>}
+            </li>
+            {photo.result.method === 'contrast' &&
+              (photo.result.picked === 'seed' ? (
+                <li>
+                  Objeto = píxeles {photo.result.seedBright ? 'más claros' : 'más oscuros o iguales'} que el umbral, como el punto que tocaste
+                </li>
+              ) : (
+                <li>Objeto = píxeles con gris ≤ umbral{photo.result.autoInverted !== photo.result.invert ? ' (invertido: lo oscuro tocaba casi todo el borde)' : ''}</li>
+              ))}
+            {photo.clean > 0 && (
               <li>
-                Objeto = píxeles {photo.result.seedBright ? 'más claros' : 'más oscuros o iguales'} que el umbral, como el punto que tocaste
+                Limpieza: cierre (dilatar y erosionar) y apertura con radio <b>{photo.clean}</b> px. En la imagen,{' '}
+                <span style={{ color: '#f43f5e' }}>rojo</span> = se quitó, <span style={{ color: '#34d399' }}>verde</span> = se agregó.
               </li>
-            ) : (
-              <li>Objeto = píxeles con gris ≤ umbral{photo.result.autoInverted !== photo.result.invert ? ' (invertido: lo oscuro tocaba casi todo el borde)' : ''}</li>
             )}
             <li>
-              {photo.result.picked === 'seed' ? 'Mancha que contiene el punto tocado' : 'Componente mayor'}: <b>{photo.result.componentSize}</b> px · contorno:{' '}
+              {photo.result.picked === 'seed' ? 'Mancha que contiene el punto tocado' : 'Mancha mayor'}: <b>{photo.result.componentSize}</b> px
+              {photo.result.holesFilled > 0 && <> (con <b>{photo.result.holesFilled}</b> px de huecos rellenos)</>} · contorno:{' '}
               <b>{photo.result.contour.length}</b> puntos
             </li>
-            <li>Tiempo: <b>{Math.round(photo.result.ms)}</b> ms (Web Worker)</li>
+            <li>Tiempo: <b>{Math.round(photo.result.ms)}</b> ms (Web Worker){photo.result.method === 'person' || photo.result.method === 'touch' ? ', más lo que tarda la IA' : ''}</li>
           </ul>
         </section>
       )}

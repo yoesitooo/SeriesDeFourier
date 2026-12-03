@@ -66,26 +66,53 @@ function CameraInner() {
       if (overlay.current && size.w) setupCanvas(overlay.current, size.w, size.h)
       return
     }
-    const id = setInterval(() => {
+    let busy = false
+    let alive = true
+    const id = setInterval(async () => {
       const v = video.current
       const c = overlay.current
-      if (!v || !c || !v.videoWidth || !size.w) return
+      if (busy || !v || !c || !v.videoWidth || !size.w) return
+      busy = true
       const small = captureFrame(v, 160)
-      const res = runPipeline(small, { threshold: null, invert: false, stages: false })
+      // mismo método que la foto; "toca el objeto" no tiene punto en vivo: se usa contraste
+      const method = useStore.getState().photo.method
+      let res
+      try {
+        if (method === 'person') {
+          const ai = await import('../vision/ai')
+          const prob = await ai.personProbability(small)
+          res = runPipeline(small, { threshold: null, invert: false, stages: false, method, prob, clean: 1 })
+        } else {
+          res = runPipeline(small, { threshold: null, invert: false, stages: false, method: method === 'color' ? 'color' : 'contrast', clean: 1 })
+        }
+      } catch {
+        busy = false
+        return
+      }
+      busy = false
+      if (!alive) return
       const ctx = setupCanvas(c, size.w, size.h)
       // el video se muestra con object-fit: contain
       const sc = Math.min(size.w / v.videoWidth, size.h / v.videoHeight)
       const dw = v.videoWidth * sc, dh = v.videoHeight * sc
       const ox = (size.w - dw) / 2, oy = (size.h - dh) / 2
       const k = dw / small.width
-      ctx.strokeStyle = palette().accent
-      ctx.lineWidth = 3
       ctx.beginPath()
       res.contour.forEach((p, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, ox + (p.x + 0.5) * k, oy + (p.y + 0.5) * k))
       ctx.closePath()
+      ctx.lineJoin = 'round'
+      ctx.strokeStyle = palette().accent
+      ctx.globalAlpha = 0.25
+      ctx.lineWidth = 10
+      ctx.stroke()
+      ctx.globalAlpha = 1
+      ctx.lineWidth = 3
       ctx.stroke()
     }, 125)
-    return () => clearInterval(id)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
   }, [ready, liveContour, size])
 
   const capture = () => {

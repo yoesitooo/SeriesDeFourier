@@ -84,7 +84,7 @@ describe('visión', () => {
     expect(res.otsu).toBeGreaterThan(60)
     expect(res.otsu).toBeLessThan(200)
     expect(res.autoInverted).toBe(false)
-    expect(res.stages.map((s) => s.id)).toEqual(['original', 'gray', 'blur', 'threshold', 'component', 'contour'])
+    expect(res.stages.map((s) => s.id)).toEqual(['original', 'gray', 'blur', 'threshold', 'clean', 'component', 'contour'])
     expect(res.contour.length).toBeGreaterThan(300)
     // contorno cerrado: el último punto es vecino del primero
     const a = res.contour[0]

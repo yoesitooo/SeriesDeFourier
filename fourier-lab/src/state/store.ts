@@ -3,7 +3,7 @@ import { analyzeContour, analyzeGraph, type Analysis } from '../math/analysis'
 import type { Pt } from '../geometry/resample'
 import { upperEnvelope } from '../geometry/heightFn'
 import { loadSaved, PRESETS, type Preset } from '../data/presets'
-import type { RGBAImage, VisionResult } from '../vision/pipeline'
+import type { RGBAImage, VisionMethod, VisionResult } from '../vision/pipeline'
 
 export type Mode = 'contour' | 'graph'
 export type InputKind = 'draw' | 'photo' | 'preset'
@@ -42,7 +42,16 @@ export interface PhotoState {
   /** punto tocado sobre la foto (píxeles de la imagen); null = mancha más grande */
   seed: Pt | null
   busy: boolean
+  /** cómo se construye el mapa: contraste, color de fondo o IA */
+  method: VisionMethod
+  /** radio de la limpieza morfológica (px) */
+  clean: number
+  /** mensaje mientras trabaja (p. ej. "descargando la IA…") */
+  status: string | null
 }
+
+export type FigureView = 'figure' | 'epicycles'
+export type EpiStyle = 'xy' | 'complex'
 
 interface State {
   mode: Mode
@@ -56,6 +65,13 @@ interface State {
   tab: TabId
   coef: { kind: CoefKind; variable: number; n: number }
   photo: PhotoState
+  /** vista del lienzo principal */
+  view: FigureView
+  epiStyle: EpiStyle
+  /** velocidad de los epiciclos (1 = una vuelta cada 10 s) */
+  epiSpeed: number
+  /** muestra k resaltada en la figura (animación del coeficiente); null = ninguna */
+  probeK: number | null
   cameraOpen: boolean
   presentation: boolean
   theme: 'dark' | 'light'
@@ -76,6 +92,10 @@ interface State {
   setCoef: (c: Partial<State['coef']>) => void
   openCoef: (n: number, kind?: CoefKind, variable?: number) => void
   setPhoto: (p: Partial<PhotoState>) => void
+  setView: (v: FigureView) => void
+  setEpiStyle: (v: EpiStyle) => void
+  setEpiSpeed: (v: number) => void
+  setProbeK: (k: number | null) => void
   setCameraOpen: (v: boolean) => void
   setPresentation: (v: boolean) => void
   setTheme: (t: 'dark' | 'light') => void
@@ -118,7 +138,11 @@ export const useStore = create<State>((set, get) => ({
   showOriginal: true,
   tab: 'coef',
   coef: { kind: 'b', variable: 0, n: 1 },
-  photo: { image: null, result: null, threshold: null, invert: false, seed: null, busy: false },
+  photo: { image: null, result: null, threshold: null, invert: false, seed: null, busy: false, method: 'contrast', clean: 2, status: null },
+  view: 'figure',
+  epiStyle: 'xy',
+  epiSpeed: 1,
+  probeK: null,
   cameraOpen: false,
   presentation: false,
   theme: initialTheme(),
@@ -193,6 +217,10 @@ export const useStore = create<State>((set, get) => ({
       },
     }),
   setPhoto: (p) => set({ photo: { ...get().photo, ...p } }),
+  setView: (view) => set({ view }),
+  setEpiStyle: (epiStyle) => set({ epiStyle }),
+  setEpiSpeed: (epiSpeed) => set({ epiSpeed }),
+  setProbeK: (probeK) => set({ probeK }),
   setCameraOpen: (cameraOpen) => set({ cameraOpen }),
   setPresentation: (presentation) => set({ presentation }),
   setTheme: (theme) => {

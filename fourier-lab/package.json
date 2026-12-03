@@ -4,6 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "models": "node scripts/fetch-models.mjs",
+    "predev": "node scripts/fetch-models.mjs",
+    "predev:phone": "node scripts/fetch-models.mjs",
+    "prebuild": "node scripts/fetch-models.mjs",
     "dev": "vite",
     "dev:phone": "vite --mode phone",
     "build": "tsc -b && vite build",
@@ -15,6 +19,7 @@
     "guide": "node scripts/build-guide.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.3",
     "katex": "^0.19.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -2,7 +2,15 @@ import { useRef } from 'react'
 import { useStore, type InputKind } from '../state/store'
 import { deleteSaved, PRESETS, saveFigure } from '../data/presets'
 import { cameraSupported } from '../camera/camera'
-import { loadPhotoFile, runPhoto } from './photoFlow'
+import { loadPhotoFile, runPhoto, setMethod } from './photoFlow'
+import type { VisionMethod } from '../vision/pipeline'
+
+const METHODS: { id: VisionMethod; label: string; icon: string; tip: string; ai?: boolean }[] = [
+  { id: 'contrast', label: 'Contraste', icon: '◐', tip: 'Gris + umbral de Otsu: objeto oscuro sobre fondo claro (o al revés)' },
+  { id: 'color', label: 'Color', icon: '🎨', tip: 'Distancia al color del fondo: objetos de color sobre fondo liso' },
+  { id: 'person', label: 'Persona', icon: '👤', tip: 'La IA marca la silueta de la persona, aunque el fondo sea complicado', ai: true },
+  { id: 'touch', label: 'Toca el objeto', icon: '👆', tip: 'Toca cualquier objeto en la foto y la IA lo recorta', ai: true },
+]
 
 const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
@@ -36,6 +44,7 @@ function PhotoRow() {
   const live = cameraSupported()
   const mobile = coarse()
   const thr = photo.threshold ?? photo.result?.otsu ?? 128
+  const aiMethod = photo.method === 'person' || photo.method === 'touch'
   return (
     <div className="ctx-col">
       <div className="ctx-row">
@@ -48,6 +57,30 @@ function PhotoRow() {
         {mobile && <FileButton label="Frontal (nativa)" capture="user" testid="file-front" />}
         <FileButton label="Subir foto" testid="file-upload" primary={!live} />
       </div>
+      {photo.image && (
+        <div className="ctx-row method-row" role="radiogroup" aria-label="Método de detección">
+          {METHODS.map((m) => (
+            <button
+              key={m.id}
+              role="radio"
+              aria-checked={photo.method === m.id}
+              className={`method ${photo.method === m.id ? 'on' : ''}`}
+              data-testid={`method-${m.id}`}
+              title={m.tip}
+              onClick={() => photo.method !== m.id && setMethod(m.id)}
+            >
+              <span className="method-icon" aria-hidden>{m.icon}</span>
+              {m.label}
+              {m.ai && <span className="ai-badge">IA</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {photo.status && (
+        <div className="ai-status" role="status">
+          <span className="spinner" aria-hidden /> {photo.status}
+        </div>
+      )}
       {photo.image && (
         <div className="ctx-row threshold-row">
           <label htmlFor="thr">Umbral {thr}</label>
@@ -69,13 +102,28 @@ function PhotoRow() {
               runPhoto()
             }}
           >
-            Otsu
+            {aiMethod ? "Auto" : "Otsu"}
           </button>
+          <label htmlFor="clean" className="small" title="Radio de la limpieza morfológica: une grietas finas y quita pelusas">
+            Limpieza {photo.clean}
+          </label>
+          <input
+            id="clean"
+            className="clean-range"
+            type="range"
+            min={0}
+            max={8}
+            value={photo.clean}
+            onChange={(e) => {
+              setPhoto({ clean: +e.target.value })
+              runPhoto()
+            }}
+          />
           <label className="check" title={photo.seed ? 'El punto que tocaste ya decide qué es objeto' : undefined}>
             <input
               type="checkbox"
               checked={photo.invert}
-              disabled={!!photo.seed}
+              disabled={(!!photo.seed && photo.method === 'contrast') || aiMethod}
               onChange={(e) => {
                 setPhoto({ invert: e.target.checked })
                 runPhoto()

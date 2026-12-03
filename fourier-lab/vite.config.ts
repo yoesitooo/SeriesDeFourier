@@ -28,7 +28,17 @@ export default defineConfig(({ mode }) => {
           start_url: './',
           icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
         },
-        workbox: { globPatterns: ['**/*.{js,css,html,svg,woff2,woff,ttf}'] },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,svg,woff2,woff,ttf}'],
+          // la IA (runtime WASM de 14 MB y modelos) se guarda la primera vez que se usa
+          runtimeCaching: [
+            {
+              urlPattern: /\.(?:wasm|tflite)$/,
+              handler: 'CacheFirst',
+              options: { cacheName: 'fourier-lab-ia', expiration: { maxEntries: 8 } },
+            },
+          ],
+        },
       }),
     ],
     build: { chunkSizeWarningLimit: 800 },

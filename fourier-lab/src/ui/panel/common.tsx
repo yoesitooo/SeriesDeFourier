@@ -66,14 +66,16 @@ export function StageImage(props: {
   /** al tocar la imagen: coordenadas en píxeles de la imagen */
   onPick?: (p: { x: number; y: number }) => void
   seed?: { x: number; y: number } | null
+  /** orden en la galería (para la animación escalonada) */
+  index?: number
 }) {
-  const { image, label, info, onPick, seed } = props
+  const { image, label, info, onPick, seed, index = 0 } = props
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (ref.current) imageToCanvas(image, ref.current)
   }, [image])
   return (
-    <figure className={`stage-img ${onPick ? 'pickable' : ''}`}>
+    <figure className={`stage-img ${onPick ? 'pickable' : ''}`} style={{ '--i': index } as React.CSSProperties}>
       <div className="stage-img-box">
         <canvas
           ref={ref}

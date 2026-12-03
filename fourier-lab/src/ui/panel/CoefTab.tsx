@@ -6,6 +6,7 @@ import { fmt, fmtTex, parenTex } from '../../lib/format'
 import { Tex } from '../Tex'
 import { LineChart } from '../LineChart'
 import { copyText, PI_TICKS, Seg, varInfo } from './common'
+import { SumAnimation } from './SumAnimation'
 
 type View = 'first' | 'last' | 'all'
 const PAGE = 32
@@ -113,6 +114,14 @@ export function CoefTab() {
           </div>
         )}
       </div>
+
+      <SumAnimation
+        tr={tr}
+        v={v}
+        arg={graph ? 'x' : 't'}
+        name={<>{coef.kind}<sub>{n}</sub></>}
+        fnLabel={isA0 ? '1' : `${fn}(${n}·${graph ? 'x' : 't'}_k)`}
+      />
 
       <section className="formula-card" data-testid="coef-formulas">
         <p className="label">Fórmula (integral)</p>

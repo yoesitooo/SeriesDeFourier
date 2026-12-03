@@ -48,7 +48,17 @@ export interface Palette {
   series: string[]
 }
 
+let cached: { key: string; p: Palette } | null = null
+
+/** Colores del tema actual (se leen del CSS una vez por tema: el lienzo pide la paleta en cada cuadro). */
 export function palette(): Palette {
+  const key = document.documentElement.dataset.theme ?? ''
+  if (cached && cached.key === key) return cached.p
+  cached = { key, p: readPalette() }
+  return cached.p
+}
+
+function readPalette(): Palette {
   return {
     bg: cssVar('--surface'),
     fg: cssVar('--fg'),
